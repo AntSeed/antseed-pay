@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light" />
+    <title>AntSeed — Secure checkout</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">AntSeed</div>
+      <div class="secure">
+        <svg
+          class="lock"
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="4" y="11" width="16" height="10" rx="2" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+        Secure checkout
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="card" id="card" hidden>
+        <div class="eyebrow">Adding credits</div>
+
+        <div class="amount-row" id="amount-static" hidden>
+          <span class="currency">$</span><span class="amount" id="amount-display">0</span>
+        </div>
+
+        <div class="amount-row amount-edit" id="amount-editable" hidden>
+          <label class="currency" for="amount-input">$</label>
+          <input
+            id="amount-input"
+            class="amount-input"
+            type="number"
+            inputmode="decimal"
+            min="2"
+            max="25000"
+            step="1"
+            value="20"
+            aria-label="Amount in US dollars"
+          />
+        </div>
+
+        <dl class="facts">
+          <div class="fact">
+            <dt>Network</dt>
+            <dd><span class="chip">Base</span></dd>
+          </div>
+          <div class="fact">
+            <dt>Credited to</dt>
+            <dd><code id="address-display">—</code></dd>
+          </div>
+          <div class="fact">
+            <dt>Rate</dt>
+            <dd>1 credit = 1 USDC</dd>
+          </div>
+        </dl>
+
+        <button class="pay" id="pay-button" type="button">
+          <span id="pay-label">Pay with Coinbase&nbsp;&#8599;</span>
+        </button>
+        <p class="error" id="error" role="alert" hidden></p>
+      </section>
+
+      <section class="card card-error" id="invalid" hidden>
+        <div class="eyebrow">Adding credits</div>
+        <p class="invalid-msg">
+          This checkout link is missing a valid destination address. Please reopen the payment
+          page from your AntSeed app.
+        </p>
+      </section>
+
+      <ul class="trust">
+        <li>Non-custodial &mdash; funds go to AntSeed&rsquo;s on-chain escrow, never a company account</li>
+        <li>USDC arrives on Base and is credited automatically</li>
+        <li>Powered by Coinbase Onramp</li>
+      </ul>
+    </main>
+
+    <footer class="footer">Opened by your AntSeed app &middot; antseed.com</footer>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

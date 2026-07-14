@@ -49,6 +49,7 @@ https://pay.antseed.com/?address=0x<40 hex>&amount=20&chain=base
 | `CDP_API_KEY_ID`     | CDP Secret API key ID (portal.cdp.coinbase.com)          |
 | `CDP_API_KEY_SECRET` | CDP Secret API key secret — server-side only, never log  |
 | `PORT`               | HTTP port (default `8787`)                               |
+| `ONRAMP_SANDBOX`     | Set to `1` for Coinbase's sandbox checkout (see Testing) |
 
 Copy `.env.example` to `.env` for local development.
 
@@ -76,6 +77,20 @@ node dist/server/server.js
 docker build -t antseed-pay .
 docker run -p 8787:8787 -e CDP_API_KEY_ID=... -e CDP_API_KEY_SECRET=... antseed-pay
 ```
+
+## Testing (Coinbase sandbox)
+
+Set `ONRAMP_SANDBOX=1` and the buy URL targets `pay-sandbox.coinbase.com`
+instead of production. Real CDP API keys are still required — the session
+token is minted the same way — but the payment itself is simulated:
+
+- Card `4242 4242 4242 4242` simulates a successful purchase; any other
+  16-digit number simulates a decline.
+- Phone verification accepts any 6-digit code (e.g. `000000`).
+- No real USDC is delivered, so the desktop's watch-and-sweep flow will not
+  trigger from a sandbox purchase — test that separately on a local chain.
+
+Sandbox currently covers the guest-checkout flow only.
 
 ## Deploy notes
 

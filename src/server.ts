@@ -98,7 +98,14 @@ export async function buildServer() {
           request.log.error({ status: err.statusCode }, err.message);
           return reply.code(502).send({ error: 'Could not start the Coinbase checkout' });
         }
-        request.log.error({ err: err instanceof Error ? err.message : 'unknown' }, 'session error');
+        // The CDP SDK rejects malformed/placeholder keys before any network
+        // call — surface that as a config problem, not a generic failure.
+        const message = err instanceof Error ? err.message : 'unknown';
+        if (/key format|key.*invalid|invalid.*key/i.test(message)) {
+          request.log.error('CDP API key is missing or malformed');
+          return reply.code(503).send({ error: 'Payments are not configured on this server yet' });
+        }
+        request.log.error({ err: message }, 'session error');
         return reply.code(500).send({ error: 'Internal error' });
       }
     },

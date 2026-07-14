@@ -15,7 +15,13 @@ import { generateJwt } from '@coinbase/cdp-sdk/auth';
 
 const ONRAMP_HOST = 'api.developer.coinbase.com';
 const ONRAMP_TOKEN_PATH = '/onramp/v1/token';
-const PAY_BASE_URL = 'https://pay.coinbase.com/buy/select-asset';
+// ONRAMP_SANDBOX=1 targets Coinbase's sandbox checkout: the session token is
+// minted the same way (real CDP API keys still required), but payment is
+// simulated — card 4242 4242 4242 4242 succeeds, any 6-digit phone code
+// verifies, and no real USDC is delivered.
+const PAY_BASE_URL = process.env.ONRAMP_SANDBOX === '1'
+  ? 'https://pay-sandbox.coinbase.com/buy/select-asset'
+  : 'https://pay.coinbase.com/buy/select-asset';
 
 export interface OnrampSessionRequest {
   /** EVM destination address (buyer hot wallet). */

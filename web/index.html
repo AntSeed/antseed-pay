@@ -69,9 +69,15 @@
           </div>
         </dl>
 
-        <button class="pay" id="pay-button" type="button">
-          <span id="pay-label">Pay with Coinbase&nbsp;&#8599;</span>
-        </button>
+        <p class="provider-label">Choose a payment provider</p>
+        <div class="provider-actions">
+          <button class="pay" id="peer-pay-button" type="button">
+            <span id="peer-pay-label">Pay with Peer Pay&nbsp;&#8599;</span>
+          </button>
+          <button class="pay pay-secondary" id="coinbase-pay-button" type="button">
+            <span id="coinbase-pay-label">Pay with Coinbase&nbsp;&#8599;</span>
+          </button>
+        </div>
         <p class="error" id="error" role="alert" hidden></p>
       </section>
 
@@ -86,7 +92,7 @@
       <ul class="trust">
         <li>Non-custodial &mdash; funds go to AntSeed&rsquo;s on-chain escrow, never a company account</li>
         <li>USDC arrives on Base and is credited automatically</li>
-        <li>Powered by Coinbase Onramp</li>
+        <li>Powered by Peer Pay and Coinbase Onramp</li>
       </ul>
     </main>
 

@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
 import { createOnrampBuyUrl, OnrampError } from './onramp.js';
+import { createPeerPayCheckoutUrl } from './peer-pay.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST = path.resolve(__dirname, '../web');
@@ -19,11 +20,52 @@ interface SessionBody {
   chain?: unknown;
 }
 
+interface CheckoutRequest {
+  address: string;
+  amount: number | undefined;
+  chain: string;
+}
+
+type CheckoutRequestResult =
+  | { ok: true; value: CheckoutRequest }
+  | { ok: false; error: string };
+
 function getCredentials(): { apiKeyId: string; apiKeySecret: string } | null {
   const apiKeyId = process.env.CDP_API_KEY_ID;
   const apiKeySecret = process.env.CDP_API_KEY_SECRET;
   if (!apiKeyId || !apiKeySecret) return null;
   return { apiKeyId, apiKeySecret };
+}
+
+function parseCheckoutRequest(rawBody: unknown): CheckoutRequestResult {
+  const body = (rawBody ?? {}) as SessionBody;
+
+  const address = typeof body.address === 'string' ? body.address.trim() : '';
+  if (!EVM_ADDRESS_RE.test(address)) {
+    return { ok: false, error: 'Invalid or missing destination address' };
+  }
+
+  const chain =
+    typeof body.chain === 'string' && body.chain.length > 0
+      ? body.chain.toLowerCase()
+      : 'base';
+  if (!SUPPORTED_CHAINS.has(chain)) {
+    return { ok: false, error: `Unsupported chain: ${chain}` };
+  }
+
+  let amount: number | undefined;
+  if (body.amount !== undefined && body.amount !== null && body.amount !== '') {
+    const parsed = typeof body.amount === 'number' ? body.amount : Number(body.amount);
+    if (!Number.isFinite(parsed) || parsed < MIN_AMOUNT_USD || parsed > MAX_AMOUNT_USD) {
+      return {
+        ok: false,
+        error: `Amount must be between $${MIN_AMOUNT_USD} and $${MAX_AMOUNT_USD}`,
+      };
+    }
+    amount = Math.round(parsed * 100) / 100;
+  }
+
+  return { ok: true, value: { address, amount, chain } };
 }
 
 export async function buildServer() {
@@ -60,38 +102,13 @@ export async function buildServer() {
         return reply.code(503).send({ error: 'Payment service is not configured' });
       }
 
-      const body = (request.body ?? {}) as SessionBody;
-
-      const address = typeof body.address === 'string' ? body.address.trim() : '';
-      if (!EVM_ADDRESS_RE.test(address)) {
-        return reply.code(400).send({ error: 'Invalid or missing destination address' });
-      }
-
-      const chain =
-        typeof body.chain === 'string' && body.chain.length > 0
-          ? body.chain.toLowerCase()
-          : 'base';
-      if (!SUPPORTED_CHAINS.has(chain)) {
-        return reply.code(400).send({ error: `Unsupported chain: ${chain}` });
-      }
-
-      let amount: number | undefined;
-      if (body.amount !== undefined && body.amount !== null && body.amount !== '') {
-        const parsed = typeof body.amount === 'number' ? body.amount : Number(body.amount);
-        if (
-          !Number.isFinite(parsed) ||
-          parsed < MIN_AMOUNT_USD ||
-          parsed > MAX_AMOUNT_USD
-        ) {
-          return reply
-            .code(400)
-            .send({ error: `Amount must be between $${MIN_AMOUNT_USD} and $${MAX_AMOUNT_USD}` });
-        }
-        amount = Math.round(parsed * 100) / 100;
+      const parsed = parseCheckoutRequest(request.body);
+      if (!parsed.ok) {
+        return reply.code(400).send({ error: parsed.error });
       }
 
       try {
-        const url = await createOnrampBuyUrl({ address, amount, chain }, creds);
+        const url = await createOnrampBuyUrl(parsed.value, creds);
         return reply.send({ url });
       } catch (err) {
         if (err instanceof OnrampError) {
@@ -107,6 +124,42 @@ export async function buildServer() {
         }
         request.log.error({ err: message }, 'session error');
         return reply.code(500).send({ error: 'Internal error' });
+      }
+    },
+  );
+
+  app.post(
+    '/api/peer-pay/checkout',
+    {
+      config: {
+        rateLimit: { max: 10, timeWindow: '1 minute' },
+      },
+    },
+    async (request, reply) => {
+      const apiKey = process.env.ZKPAY_API_KEY;
+      if (!apiKey) {
+        request.log.error('ZKPAY_API_KEY not configured');
+        return reply.code(503).send({ error: 'Peer Pay is not configured on this server yet' });
+      }
+
+      const parsed = parseCheckoutRequest(request.body);
+      if (!parsed.ok) {
+        return reply.code(400).send({ error: parsed.error });
+      }
+      if (parsed.value.amount === undefined) {
+        return reply.code(400).send({ error: 'Amount is required for Peer Pay checkout' });
+      }
+
+      try {
+        const url = await createPeerPayCheckoutUrl(
+          { address: parsed.value.address, amount: parsed.value.amount },
+          apiKey,
+        );
+        return reply.send({ url });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'unknown';
+        request.log.error({ err: message }, 'Peer Pay checkout error');
+        return reply.code(502).send({ error: 'Could not start the Peer Pay checkout' });
       }
     },
   );

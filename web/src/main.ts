@@ -15,9 +15,12 @@ const amountDisplay = el<HTMLElement>('amount-display');
 const amountEditable = el<HTMLElement>('amount-editable');
 const amountInput = el<HTMLInputElement>('amount-input');
 const addressDisplay = el<HTMLElement>('address-display');
-const payButton = el<HTMLButtonElement>('pay-button');
-const payLabel = el<HTMLElement>('pay-label');
+const peerPayButton = el<HTMLButtonElement>('peer-pay-button');
+const peerPayLabel = el<HTMLElement>('peer-pay-label');
+const coinbasePayButton = el<HTMLButtonElement>('coinbase-pay-button');
+const coinbasePayLabel = el<HTMLElement>('coinbase-pay-label');
 const errorBox = el<HTMLElement>('error');
+const payButtons = [peerPayButton, coinbasePayButton];
 
 const params = new URLSearchParams(window.location.search);
 const address = (params.get('address') ?? '').trim();
@@ -50,6 +53,60 @@ function showError(message: string): void {
   errorBox.hidden = false;
 }
 
+function setPayButtonsDisabled(disabled: boolean): void {
+  for (const button of payButtons) {
+    button.disabled = disabled;
+  }
+}
+
+function bindCheckoutButton(
+  button: HTMLButtonElement,
+  label: HTMLElement,
+  endpoint: string,
+  providerName: string,
+  idleLabel: string,
+): void {
+  button.addEventListener('click', async () => {
+    errorBox.hidden = true;
+
+    const amount = currentAmount();
+    if (amount === undefined || amount < MIN_AMOUNT || amount > MAX_AMOUNT) {
+      showError(
+        `Enter an amount between $${MIN_AMOUNT} and $${MAX_AMOUNT.toLocaleString('en-US')}.`,
+      );
+      return;
+    }
+
+    setPayButtonsDisabled(true);
+    label.textContent = `Connecting to ${providerName}…`;
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ address, amount, chain }),
+      });
+
+      const data = (await response.json()) as { url?: unknown; error?: unknown };
+      if (!response.ok || typeof data.url !== 'string') {
+        const message =
+          typeof data.error === 'string'
+            ? data.error
+            : `Could not start the ${providerName} checkout. Please try again.`;
+        showError(message);
+        return;
+      }
+
+      window.location.assign(data.url);
+    } catch {
+      showError('Could not connect to the payment service. Please try again.');
+    } finally {
+      setPayButtonsDisabled(false);
+      label.textContent = idleLabel;
+    }
+  });
+}
+
 if (!EVM_ADDRESS_RE.test(address)) {
   invalidCard.hidden = false;
 } else {
@@ -63,42 +120,18 @@ if (!EVM_ADDRESS_RE.test(address)) {
     amountEditable.hidden = false;
   }
 
-  payButton.addEventListener('click', async () => {
-    errorBox.hidden = true;
-
-    const amount = currentAmount();
-    if (amount === undefined || amount < MIN_AMOUNT || amount > MAX_AMOUNT) {
-      showError(
-        `Enter an amount between $${MIN_AMOUNT} and $${MAX_AMOUNT.toLocaleString('en-US')}.`,
-      );
-      return;
-    }
-
-    payButton.disabled = true;
-    payLabel.textContent = 'Connecting to Coinbase…';
-
-    try {
-      const response = await fetch('/api/onramp/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address, amount, chain }),
-      });
-
-      const data: { url?: string; error?: string } = await response
-        .json()
-        .catch(() => ({}) as { url?: string; error?: string });
-
-      if (!response.ok || !data.url) {
-        showError(data.error ?? 'Could not start the Coinbase checkout. Please try again.');
-        return;
-      }
-
-      window.location.href = data.url;
-    } catch {
-      showError('Network error. Please check your connection and try again.');
-    } finally {
-      payButton.disabled = false;
-      payLabel.innerHTML = 'Pay with Coinbase&nbsp;↗';
-    }
-  });
+  bindCheckoutButton(
+    peerPayButton,
+    peerPayLabel,
+    '/api/peer-pay/checkout',
+    'Peer Pay',
+    'Pay with Peer Pay ↗',
+  );
+  bindCheckoutButton(
+    coinbasePayButton,
+    coinbasePayLabel,
+    '/api/onramp/session',
+    'Coinbase',
+    'Pay with Coinbase ↗',
+  );
 }
